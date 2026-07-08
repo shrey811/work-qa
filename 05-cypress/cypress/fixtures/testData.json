@@ -1,0 +1,11 @@
+{
+  "employee": {
+    "name": "Ram Karki",
+    "department": "Operations",
+    "supervisor": "S. Shrestha"
+  },
+  "trainingModule": "Forklift Safety",
+  "certification": {
+    "name": "First Aid Level 1"
+  }
+}

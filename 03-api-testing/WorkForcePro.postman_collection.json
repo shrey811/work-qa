@@ -1,0 +1,329 @@
+{
+  "info": {
+    "name": "WorkForcePro API Tests",
+    "description": "Positive + negative coverage for Employees and Trainings APIs. Uses collection variables chained between requests (employeeId, trainingAssignmentId). Set {{baseUrl}} and {{authToken}} in the environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{authToken}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Unique email per run to keep positive tests idempotent",
+          "if (!pm.collectionVariables.get('runId')) {",
+          "  pm.collectionVariables.set('runId', Date.now().toString());",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Positive Scenarios",
+      "item": [
+        {
+          "name": "Create Employee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/employees", "host": ["{{baseUrl}}"], "path": ["api", "employees"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ram Karki\",\n  \"employee_id\": \"EMP-{{runId}}\",\n  \"email\": \"ram.karki+{{runId}}@test.com\",\n  \"department\": \"Operations\",\n  \"supervisor_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Response is JSON', () => pm.response.to.be.json);",
+                  "const body = pm.response.json();",
+                  "pm.test('Response contains id and echoes required fields', () => {",
+                  "  pm.expect(body).to.have.property('id');",
+                  "  pm.expect(body.name).to.eql('Ram Karki');",
+                  "  pm.expect(body.department).to.eql('Operations');",
+                  "  pm.expect(body.email).to.include('@test.com');",
+                  "});",
+                  "pm.test('Response time under 1500ms', () => pm.expect(pm.response.responseTime).to.be.below(1500));",
+                  "// Chain for subsequent requests",
+                  "pm.collectionVariables.set('employeeId', body.id);",
+                  "pm.collectionVariables.set('employeeEmail', body.email);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retrieve Employee",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/employees/{{employeeId}}", "host": ["{{baseUrl}}"], "path": ["api", "employees", "{{employeeId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Schema: required fields present with correct types', () => {",
+                  "  pm.expect(body).to.include.keys('id', 'employee_id', 'name', 'email', 'department');",
+                  "  pm.expect(body.id).to.be.a('number');",
+                  "  pm.expect(body.email).to.be.a('string');",
+                  "});",
+                  "pm.test('Business rule: returned employee matches the one created', () => {",
+                  "  pm.expect(body.id).to.eql(pm.collectionVariables.get('employeeId'));",
+                  "  pm.expect(body.email).to.eql(pm.collectionVariables.get('employeeEmail'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign Training",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/trainings/assign", "host": ["{{baseUrl}}"], "path": ["api", "trainings", "assign"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employee_id\": {{employeeId}},\n  \"training_id\": 1,\n  \"due_date\": \"2026-07-31\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Assignment has id and status Assigned', () => {",
+                  "  pm.expect(body).to.have.property('id');",
+                  "  pm.expect(body.status.toLowerCase()).to.eql('assigned');",
+                  "});",
+                  "pm.test('Business rule: due date persisted exactly', () => pm.expect(body.due_date).to.eql('2026-07-31'));",
+                  "pm.collectionVariables.set('assignmentId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Complete Training",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/trainings/complete", "host": ["{{baseUrl}}"], "path": ["api", "trainings", "complete"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignment_id\": {{assignmentId}},\n  \"completion_date\": \"2026-07-08\",\n  \"notes\": \"Completed under supervision of S. Shrestha\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Business rule: status moves to pending approval, not approved', () => {",
+                  "  pm.expect(body.status.toLowerCase()).to.match(/pending|completed/);",
+                  "  pm.expect(body.status.toLowerCase()).to.not.eql('approved');",
+                  "});",
+                  "pm.test('Completion date and notes persisted', () => {",
+                  "  pm.expect(body.completion_date).to.eql('2026-07-08');",
+                  "  pm.expect(body.notes).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve Training",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}", "description": "Approval must be performed by a supervisor role" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/trainings/approve", "host": ["{{baseUrl}}"], "path": ["api", "trainings", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignment_id\": {{assignmentId}},\n  \"action\": \"approve\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Business rule: status is Approved with approver recorded', () => {",
+                  "  pm.expect(body.status.toLowerCase()).to.eql('approved');",
+                  "  pm.expect(body).to.have.property('approved_by');",
+                  "  pm.expect(body).to.have.property('approved_at');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Negative Scenarios",
+      "item": [
+        {
+          "name": "Duplicate Email",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/employees", "host": ["{{baseUrl}}"], "path": ["api", "employees"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"employee_id\": \"EMP-DUP-{{runId}}\",\n  \"email\": \"{{employeeEmail}}\",\n  \"department\": \"Operations\",\n  \"supervisor_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 or 422 (uniqueness violation)', () => pm.expect(pm.response.code).to.be.oneOf([409, 422, 400]));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error message identifies the email field', () => pm.expect(JSON.stringify(body).toLowerCase()).to.include('email'));",
+                  "pm.test('No record id returned (nothing created)', () => pm.expect(body).to.not.have.property('id'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing Employee ID",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/employees", "host": ["{{baseUrl}}"], "path": ["api", "employees"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"No ID User\",\n  \"email\": \"noid+{{runId}}@test.com\",\n  \"department\": \"Operations\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 or 422 (validation error)', () => pm.expect(pm.response.code).to.be.oneOf([400, 422]));",
+                  "pm.test('Error names the missing field', () => pm.expect(pm.response.text().toLowerCase()).to.include('employee_id'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign Invalid Training ID",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/trainings/assign", "host": ["{{baseUrl}}"], "path": ["api", "trainings", "assign"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employee_id\": {{employeeId}},\n  \"training_id\": 999999,\n  \"due_date\": \"2026-07-31\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404 or 422 (unknown training)', () => pm.expect(pm.response.code).to.be.oneOf([404, 422, 400]));",
+                  "pm.test('No assignment created', () => pm.expect(pm.response.text().toLowerCase()).to.not.include('\"status\":\"assigned\"'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve Non-Completed Training",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "url": { "raw": "{{baseUrl}}/api/trainings/approve", "host": ["{{baseUrl}}"], "path": ["api", "trainings", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignment_id\": {{freshAssignmentId}},\n  \"action\": \"approve\"\n}"
+            },
+            "description": "freshAssignmentId must point to an assignment still in status Assigned (create one via Assign Training without completing it)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 or 422 (invalid state transition)', () => pm.expect(pm.response.code).to.be.oneOf([409, 422, 400]));",
+                  "pm.test('Error explains state requirement', () => pm.expect(pm.response.text().toLowerCase()).to.match(/complete|state|status/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Complete Unassigned Training",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/trainings/complete", "host": ["{{baseUrl}}"], "path": ["api", "trainings", "complete"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employee_id\": {{employeeId}},\n  \"training_id\": 42,\n  \"completion_date\": \"2026-07-08\",\n  \"notes\": \"Attempting completion without assignment\"\n}"
+            },
+            "description": "training_id 42 exists in the catalog but has never been assigned to this employee (OJT-004)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403 or 422 (OJT-004 enforced)', () => pm.expect(pm.response.code).to.be.oneOf([403, 422, 400, 404]));",
+                  "pm.test('Response indicates the training is not assigned', () => pm.expect(pm.response.text().toLowerCase()).to.match(/not assigned|assignment|forbidden/));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "employeeId", "value": "" },
+    { "key": "employeeEmail", "value": "" },
+    { "key": "assignmentId", "value": "" },
+    { "key": "freshAssignmentId", "value": "" },
+    { "key": "runId", "value": "" }
+  ]
+}

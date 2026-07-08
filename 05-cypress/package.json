@@ -1,0 +1,14 @@
+{
+  "name": "workforcepro-cypress",
+  "version": "1.0.0",
+  "description": "Cypress E2E suite for WorkForcePro workforce management platform",
+  "scripts": {
+    "cy:open": "cypress open",
+    "cy:run": "cypress run",
+    "cy:report": "cypress run --reporter mochawesome --reporter-options reportDir=reports,overwrite=false,html=true,json=true"
+  },
+  "devDependencies": {
+    "cypress": "^13.15.0",
+    "mochawesome": "^7.1.3"
+  }
+}
